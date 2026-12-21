@@ -614,26 +614,23 @@ class DatabaseConnection:
             return None
         
         
-    def check_order (self, order_number):
-        # Делаем с блокировкой записи
-        #logger4.info(f'[SQLite] check_order вызван | order_number={order_number}')
-
+    def check_order(self, order_number):
         try:
             self.cursor.execute('''
-                SELECT id
+                SELECT 1
                 FROM orders
                 WHERE order_number = ?
+                LIMIT 1
             ''', (order_number,))
 
-            row = self.cursor.fetchone()
-            result = bool(row)
-
-            #logger4.info(f'[SQLite] check_order результат | order_number={order_number}, exists={result}')
-            return result
+            return self.cursor.fetchone() is not None
 
         except Exception:
-            logger4.exception(f'[SQLite] Ошибка check_order | order_number={order_number}')
-            return False
+            logger4.exception(
+                f'[SQLite] Ошибка check_order | '
+                f'order_number={order_number}'
+            )
+            return None
 
     
 

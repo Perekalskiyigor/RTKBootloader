@@ -971,8 +971,16 @@ class OPCClient:
 
                             try:
                                 db_connection = SQL.DatabaseConnection()
+                                order_exists = db_connection.check_order(current_order)
+                                if order_exists is None:
+                                    logger4.warning(
+                                        f"[MAIN] Не удалось проверить наличие заказа "
+                                        f"{current_order} в локальной БД. "
+                                        f"Запрос в 1С пропущен. "
+                                        f"Повторная проверка в следующем цикле."
+                                    )
 
-                                if not db_connection.check_order(current_order):
+                                elif order_exists is False:
 
                                     logger4.info(
                                         f"[MAIN] Заказ {current_order} отсутствует в локальной БД. "
@@ -1874,23 +1882,31 @@ class Table:
             print(f"Не могу получить номер стола для прошивальщика {self.number}")
             logger4.critical(f"Не могу получить номер стола для прошивальщика {self.number}")
 
-        
+        # Номер ложемента для API прошивальщика
+        # Внутренний loge НЕ меняем
+        api_loge = 3 - loge
+
+        logger4.info(
+            f"[SEWING] Стол {self.number}: "
+            f"внутреннее ложе={loge}, "
+            f"ложе для API={api_loge}, DM={photodata}"
+        )
         # Инициализируем загрузчик прошивки
         db_connection_loader = SQL.DatabaseConnection()
         firmware_loader = Bot.FirmwareLoader(
-            db_connection_loader, 
+            db_connection_loader,
             igle_table_choose,
-            stand_id, 
-            Order, 
-            photodata, 
-            loge
+            stand_id,
+            Order,
+            photodata,
+            api_loge
         )
         
         attempt = 0
         while attempt < max_attempts:
             attempt += 1
             try:
-                result, error_description = firmware_loader.loader(photodata, loge, user)
+                result, error_description = firmware_loader.loader(photodata, api_loge, user)
                 is_ok = error_description in (1, True, "1")
                 SQLite.insert_log(
                     f"Завершена прошивка платы {photodata} на {loge} "
@@ -2316,7 +2332,7 @@ class Table:
             logger4.info(f"[SETUP] Стол {self.number}: робот захвачен")
 
             dm = self._place_new_board_with_photo(
-                target_loge=1,
+                target_loge=2,
                 max_photo_attempts=3,
                 max_new_board_tries=5
             )
@@ -2325,9 +2341,9 @@ class Table:
             self.photodata1 = dm
 
             logger4.info(
-                f"[SETUP] Стол {self.number}: первая плата уложена на ложе 1, DM={dm}"
+                f"[SETUP] Стол {self.number}: первая плата уложена на ложе 2, DM={dm}"
             )
-            print(f"[SETUP] Стол {self.number}: первая плата уложена на ложе 1, DM={dm}")
+            print(f"[SETUP] Стол {self.number}: первая плата уложена на ложе 2, DM={dm}")
 
         finally:
             print(f"[SETUP] Стол {self.number}: робот освобожден")
@@ -2353,8 +2369,8 @@ class Table:
         print(f"[MAIN] ЦИКЛ MAIN для {self.number} стола старт")
         log_message(self.number, "info", f"[MAIN] ЦИКЛ MAIN для {self.number} стола старт")
 
-        # Стартуем: на ложе 1 уже есть плата — начнём шить с него
-        current_loge = 1
+        # Стартуем: на ложе 2 уже есть плата — начнём шить с него
+        current_loge = 2
         # Закоментировал эту строку так как сетап получит значение photodata1
         # self.photodata1 = '111'                     # DM для первой прошивки (если требуется)
         
@@ -2370,6 +2386,7 @@ class Table:
 
         def _move_table_to_loge(loge: int):
             self._send_table_command(101 if loge == 1 else 102)
+
 
 
         def _robot_remove(loge: int) -> bool:
@@ -2765,6 +2782,11 @@ class Table:
                 except Exception:
                     logger4.exception(f"[MAIN] СТОЛ {self.number} Не удалось сдвинуть стол в аварийной секции")
                 time.sleep(1)
+                logger4.critical(
+                    f"[MAIN] Стол {self.number}: цикл остановлен после ошибки. "
+                    f"Требуется проверка состояния ложементов оператором."
+                )
+                return
 
     ####################### MAIN STOP ############################################################
 
